@@ -13,15 +13,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP
+      - name: Extract project
         run: |
           mkdir source
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
           if [ -z "$ZIP_FILE" ]; then
-            echo "Project ZIP not found"
+            echo "ZIP file not found"
             exit 1
           fi
           unzip -q "$ZIP_FILE" -d source
@@ -32,18 +32,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Configure Android SDK
         run: |
-          sdkmanager --licenses || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
+
+      - name: Install Android packages
+        run: |
+          SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager
+          yes | $SDKMANAGER --licenses || true
+          $SDKMANAGER "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Create debug keystore
         run: |
-          keytool -genkeypair \
-            -v \
+          keytool -genkeypair -v \
             -keystore source/debug.keystore \
             -storepass android \
             -alias androiddebugkey \
@@ -53,14 +56,20 @@ jobs:
             -keysize 2048 \
             -validity 10000
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
       - name: Build APK
         run: |
           cd source
-          gradle assembleDebug
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Shashatna-APK
           path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           
